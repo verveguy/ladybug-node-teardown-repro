@@ -1,0 +1,59 @@
+name: repro
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  # Primary signal: does a forked worker die during Database teardown?
+  # The harness exits non-zero if ANY worker crashes, so a red job == reproduced.
+  detect:
+    name: ${{ matrix.os }} / ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]   # x86_64 + arm64 (we see it on arm64)
+        mode: [memory, ondisk]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install
+      - name: Run teardown repro (fails if a worker crashes)
+        env:
+          LBUG_ONDISK: ${{ matrix.mode == 'ondisk' && '1' || '' }}
+        run: |
+          uname -m
+          node -e "console.log('@ladybugdb/core', require('@ladybugdb/core').VERSION)"
+          node lbug-teardown-repro.cjs 6 24 5
+
+  # Native backtrace: run a small load under valgrind to capture the invalid
+  # free / use-after-free in ~Database() with a C++ stack. Informational.
+  valgrind:
+    name: valgrind / arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: sudo apt-get update && sudo apt-get install -y valgrind
+      - run: npm install
+      - name: valgrind (single worker, on-disk + writes)
+        env:
+          LBUG_WORKER: "1"
+          LBUG_ONDISK: "1"
+          LBUG_STORES: "5"
+        run: |
+          valgrind --error-exitcode=0 --leak-check=no \
+            --trace-children=yes --child-silent-after-fork=no \
+            node lbug-teardown-repro.cjs 2>&1 | tee valgrind.log || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: valgrind-arm64-log
+          path: valgrind.log

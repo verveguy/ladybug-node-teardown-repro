@@ -1,0 +1,12 @@
+{
+  "name": "lbug-teardown-repro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal repro for the @ladybugdb/core Node worker-teardown segfault (LadybugDB/ladybug#452)",
+  "scripts": {
+    "repro": "node lbug-teardown-repro.cjs"
+  },
+  "dependencies": {
+    "@ladybugdb/core": "0.17.1"
+  }
+}
