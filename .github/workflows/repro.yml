@@ -30,6 +30,31 @@ jobs:
           node -e "console.log('@ladybugdb/core', require('@ladybugdb/core').VERSION)"
           node lbug-teardown-repro.cjs 6 24 5
 
+  # The faithful path: a tinypool (runtime: child_process == vitest pool:"forks")
+  # whose REUSED workers open/close many Database instances, then pool.destroy()
+  # terminates them — where the finalizer can re-destroy an already-closed handle.
+  tinypool:
+    name: tinypool ${{ matrix.os }} / ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        mode: [memory, ondisk]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install
+      - name: Run tinypool teardown repro (fails if a worker crashes)
+        env:
+          LBUG_ONDISK: ${{ matrix.mode == 'ondisk' && '1' || '' }}
+        run: |
+          uname -m
+          node tinypool-repro.cjs 400 8 4
+
   # Native backtrace: run a small load under valgrind to capture the invalid
   # free / use-after-free in ~Database() with a C++ stack. Informational.
   valgrind:
